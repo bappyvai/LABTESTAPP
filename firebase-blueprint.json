@@ -1,0 +1,291 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated laboratory user profile and assigned RBAC role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["Requester", "Lab Receiver", "Lab Technician", "Lab Reviewer", "Lab Admin"] },
+        "department": { "type": "string", "maxLength": 80 },
+        "site": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "department", "site", "active", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator grant document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "TestDefinition": {
+      "title": "TestDefinition",
+      "description": "Versioned metadata-driven garment test template with dynamic parameters and customer criteria profiles.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "methodRef": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "version": { "type": "integer" },
+        "publishStatus": { "type": "string", "enum": ["Draft", "Published", "Retired"] },
+        "equipment": { "type": "string", "maxLength": 160 },
+        "methodNotes": { "type": "string", "maxLength": 500 },
+        "remarksLegend": { "type": "string", "maxLength": 400 },
+        "unitPrice": { "type": "number" },
+        "leadTimeDays": { "type": "integer" },
+        "reportLayout": { "type": "string", "enum": ["standard_table", "matrix_condition", "checklist_observations", "dual_unit_info", "pocket_slippage"] },
+        "parameters": { "type": "array" },
+        "criteriaProfiles": { "type": "array" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "category", "methodRef", "version", "publishStatus", "unitPrice", "leadTimeDays", "reportLayout", "parameters", "criteriaProfiles", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TestPackage": {
+      "title": "TestPackage",
+      "description": "Effective-dated G1/G2/G3 test package mapping tests to general and brand-specific rules.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "version": { "type": "integer" },
+        "effectiveFrom": { "type": "string", "maxLength": 20 },
+        "effectiveTo": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Draft", "Active", "Retired"] },
+        "labScope": { "type": "string", "enum": ["Internal", "External"] },
+        "frequencyNote": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 300 },
+        "items": { "type": "array" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "version", "effectiveFrom", "status", "items", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TestRequest": {
+      "title": "TestRequest",
+      "description": "Garment laboratory test requisition with header metadata, package snapshot reference, sample acknowledgement, and lifecycle status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestNo": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "requisitionId": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Draft", "Submitted", "Acknowledged", "In Progress", "Results Entered", "Under Review", "Approved", "Report Issued", "Closed", "Returned for Correction", "Rejected", "Cancelled"] },
+        "rowVersion": { "type": "integer" },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requesterName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "labName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "buyer": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "styleNo": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "legalCompany": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "attentionTo": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "colorCode": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "season": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "division": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sampleType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sampleDescription": { "type": "string", "maxLength": 300 },
+        "fabricSupplier": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "fabricRef": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reportDeliveryType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "shuttleReason": { "type": "string", "maxLength": 120 },
+        "noOfSample": { "type": "number" },
+        "endUse": { "type": "string", "maxLength": 80 },
+        "performanceCode": { "type": "string", "maxLength": 60 },
+        "authorizedBy": { "type": "string", "maxLength": 120 },
+        "returnType": { "type": "string", "maxLength": 60 },
+        "garmentFinishDetails": { "type": "string", "maxLength": 500 },
+        "fabricFinishDetails": { "type": "string", "maxLength": 500 },
+        "countryOfOrigin": { "type": "string", "maxLength": 80 },
+        "countryOfDestination": { "type": "string", "maxLength": 80 },
+        "fabricPurchaseWeight": { "type": "number" },
+        "fabricPurchaseWeightUom": { "type": "string", "maxLength": 20 },
+        "productionStage": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "fibreContent": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "printAccSupplier": { "type": "string", "maxLength": 120 },
+        "isCustomerRequirement": { "type": "boolean" },
+        "isRsl": { "type": "boolean" },
+        "expectedDate": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "specialRemarks": { "type": "string", "maxLength": 500 },
+        "packageId": { "type": "string", "maxLength": 128 },
+        "packageCode": { "type": "string", "maxLength": 20 },
+        "packageName": { "type": "string", "maxLength": 120 },
+        "otherTests": { "type": "string", "maxLength": 300 },
+        "careInstructions": { "type": "object" },
+        "totalCost": { "type": "number" },
+        "testCount": { "type": "integer" },
+        "completedTestCount": { "type": "integer" },
+        "approvedTestCount": { "type": "integer" },
+        "receipt": { "type": "object" },
+        "reportNo": { "type": "string", "maxLength": 60 },
+        "reportRevision": { "type": "integer" },
+        "overallOutcome": { "type": "string", "maxLength": 40 },
+        "testStandard": { "type": "string", "maxLength": 240 },
+        "resultRemarks": { "type": "string", "maxLength": 300 },
+        "weight3HL": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "requestNo", "status", "rowVersion", "requesterUid", "requesterName", "department", "labName", "buyer", "styleNo", "legalCompany", "attentionTo", "colorCode", "season", "division", "sampleType", "fabricSupplier", "fabricRef", "reportDeliveryType", "noOfSample", "fabricPurchaseWeight", "productionStage", "fibreContent", "expectedDate", "totalCost", "testCount", "createdAt", "updatedAt"]
+    },
+    "RequestTest": {
+      "title": "RequestTest",
+      "description": "Snapshotted test item within a test request, holding dynamic result values, evaluation outcomes, review status, and revisions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "testCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "testName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "methodRef": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "displayOrder": { "type": "integer" },
+        "itemLabel": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 200 },
+        "quantity": { "type": "number" },
+        "uom": { "type": "string", "maxLength": 20 },
+        "duration": { "type": "string", "maxLength": 40 },
+        "unitPrice": { "type": "number" },
+        "testQty": { "type": "integer" },
+        "totalPrice": { "type": "number" },
+        "leadTimeDays": { "type": "integer" },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "scopeLabel": { "type": "string", "maxLength": 80 },
+        "definitionSnapshot": { "type": "object" },
+        "criteriaSnapshot": { "type": "object" },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Pending", "In Progress", "Results Entered", "Approved", "Returned for Correction", "Rejected", "Cancelled"] },
+        "revision": { "type": "integer" },
+        "rowVersion": { "type": "integer" },
+        "resultValues": { "type": "object" },
+        "testRemarks": { "type": "string", "maxLength": 400 },
+        "evaluation": { "type": "object" },
+        "performedByUid": { "type": "string", "maxLength": 128 },
+        "performedByName": { "type": "string", "maxLength": 120 },
+        "performedAt": { "type": "string", "maxLength": 40 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 120 },
+        "reviewedAt": { "type": "string", "maxLength": 40 },
+        "reviewReason": { "type": "string", "maxLength": 400 },
+        "revisionHistory": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "requestId", "testId", "testCode", "testName", "methodRef", "category", "displayOrder", "unitPrice", "testQty", "totalPrice", "leadTimeDays", "definitionSnapshot", "status", "revision", "rowVersion", "resultValues", "createdAt", "updatedAt"]
+    },
+    "ReportSnapshot": {
+      "title": "ReportSnapshot",
+      "description": "Immutable issued lab test report revision snapshot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportNo": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestNo": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "revision": { "type": "integer" },
+        "buyer": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "styleNo": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "overallOutcome": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "approverName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "approverTitle": { "type": "string", "maxLength": 120 },
+        "approverEmail": { "type": "string", "maxLength": 160 },
+        "issuedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "verificationHash": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "snapshotData": { "type": "object" },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reportNo", "requestId", "requestNo", "revision", "buyer", "styleNo", "overallOutcome", "approverName", "issuedByUid", "verificationHash", "snapshotData", "issuedAt"]
+    },
+    "AuditEvent": {
+      "title": "AuditEvent",
+      "description": "Append-only laboratory workflow audit log entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "entityLabel": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "beforeState": { "type": "string", "maxLength": 500 },
+        "afterState": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entityType", "entityId", "action", "actorUid", "actorName", "actorRole", "summary", "createdAt"]
+    },
+    "AppMeta": {
+      "title": "AppMeta",
+      "description": "Application seeding sentinel and sequence metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seeded": { "type": "boolean" },
+        "seededBy": { "type": "string", "maxLength": 128 },
+        "lastRequestSeq": { "type": "integer" },
+        "lastReportSeq": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "seeded", "lastRequestSeq", "lastReportSeq", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and role assignments; PII isolated to owner or admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator grant records."
+    },
+    "/testDefinitions/{testId}": {
+      "schema": { "$ref": "#/entities/TestDefinition" },
+      "description": "Versioned metadata-driven garment test templates and criteria profiles."
+    },
+    "/testPackages/{packageId}": {
+      "schema": { "$ref": "#/entities/TestPackage" },
+      "description": "Effective-dated test packages (G1/G2/G3) mapping active test templates."
+    },
+    "/testRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/TestRequest" },
+      "description": "Garment laboratory test requisitions and sample receipt records."
+    },
+    "/testRequests/{requestId}/requestTests/{requestTestId}": {
+      "schema": { "$ref": "#/entities/RequestTest" },
+      "description": "Snapshotted test runs, dynamic result values, evaluations, and review approvals."
+    },
+    "/reportSnapshots/{reportId}": {
+      "schema": { "$ref": "#/entities/ReportSnapshot" },
+      "description": "Immutable issued PDF-ready test report revisions."
+    },
+    "/auditEvents/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditEvent" },
+      "description": "Append-only laboratory activity and approval audit log."
+    },
+    "/appMeta/{metaId}": {
+      "schema": { "$ref": "#/entities/AppMeta" },
+      "description": "Seeding sentinel and request/report numbering state."
+    }
+  }
+}

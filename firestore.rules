@@ -1,0 +1,549 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'bappy679681@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function hasRole(allowedRoles) {
+      return isVerified() && (
+        isAdmin() ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserRole() in allowedRoles)
+      );
+    }
+
+    function isLabStaff() {
+      return hasRole(['Lab Receiver', 'Lab Technician', 'Lab Reviewer', 'Lab Admin']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Optimized for <1,000 CEL expressions)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'department', 'site', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'department', 'site', 'active', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role in ['Requester', 'Lab Receiver', 'Lab Technician', 'Lab Reviewer', 'Lab Admin']
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 80
+        && data.site is string && data.site.size() >= 1 && data.site.size() <= 80
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTestDefinition(data, testId) {
+      return data.keys().hasAll([
+          'id', 'code', 'name', 'category', 'methodRef', 'version', 'publishStatus',
+          'unitPrice', 'leadTimeDays', 'reportLayout', 'parameters', 'criteriaProfiles',
+          'active', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'code', 'name', 'category', 'methodRef', 'version', 'publishStatus',
+          'equipment', 'methodNotes', 'remarksLegend',
+          'unitPrice', 'leadTimeDays', 'reportLayout', 'parameters', 'criteriaProfiles',
+          'active', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id == testId
+        && isValidId(data.id)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.methodRef is string && data.methodRef.size() >= 1 && data.methodRef.size() <= 120
+        && data.version is int && data.version >= 1 && data.version <= 999
+        && data.publishStatus in ['Draft', 'Published', 'Retired']
+        && (!('equipment' in data) || (data.equipment is string && data.equipment.size() <= 160))
+        && (!('methodNotes' in data) || (data.methodNotes is string && data.methodNotes.size() <= 500))
+        && (!('remarksLegend' in data) || (data.remarksLegend is string && data.remarksLegend.size() <= 400))
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 100000
+        && data.leadTimeDays is int && data.leadTimeDays >= 0 && data.leadTimeDays <= 180
+        && data.reportLayout in ['standard_table', 'matrix_condition', 'checklist_observations', 'dual_unit_info', 'pocket_slippage']
+        && data.parameters is list && data.parameters.size() >= 1 && data.parameters.size() <= 30 && data.parameters[0] is map
+        && data.criteriaProfiles is list && data.criteriaProfiles.size() <= 20 && (data.criteriaProfiles.size() == 0 || data.criteriaProfiles[0] is map)
+        && data.active is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestPackage(data, packageId) {
+      return data.keys().hasAll([
+          'id', 'code', 'name', 'version', 'effectiveFrom', 'status',
+          'items', 'active', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'code', 'name', 'version', 'effectiveFrom', 'effectiveTo', 'status',
+          'labScope', 'frequencyNote', 'description', 'items', 'active', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id == packageId
+        && isValidId(data.id)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 20
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.version is int && data.version >= 1 && data.version <= 999
+        && data.effectiveFrom is string && data.effectiveFrom.size() >= 1 && data.effectiveFrom.size() <= 20
+        && (!('effectiveTo' in data) || (data.effectiveTo is string && data.effectiveTo.size() <= 20))
+        && data.status in ['Draft', 'Active', 'Retired']
+        && (!('labScope' in data) || data.labScope in ['Internal', 'External'])
+        && (!('frequencyNote' in data) || (data.frequencyNote is string && data.frequencyNote.size() <= 200))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && data.items is list && data.items.size() <= 40 && (data.items.size() == 0 || data.items[0] is map)
+        && data.active is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id', 'requestNo', 'status', 'rowVersion', 'requesterUid', 'requesterName',
+          'department', 'labName', 'buyer', 'styleNo', 'legalCompany', 'attentionTo',
+          'colorCode', 'season', 'division', 'sampleType', 'fabricSupplier', 'fabricRef',
+          'reportDeliveryType', 'noOfSample', 'fabricPurchaseWeight', 'productionStage',
+          'fibreContent', 'expectedDate', 'totalCost', 'testCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'requestNo', 'requisitionId', 'status', 'rowVersion', 'requesterUid', 'requesterName',
+          'department', 'labName', 'buyer', 'styleNo', 'legalCompany', 'attentionTo',
+          'colorCode', 'season', 'division', 'sampleType', 'sampleDescription',
+          'fabricSupplier', 'fabricRef', 'reportDeliveryType', 'shuttleReason',
+          'noOfSample', 'endUse', 'performanceCode', 'authorizedBy', 'returnType',
+          'garmentFinishDetails', 'fabricFinishDetails', 'countryOfOrigin', 'countryOfDestination',
+          'fabricPurchaseWeight', 'fabricPurchaseWeightUom', 'productionStage', 'fibreContent',
+          'printAccSupplier', 'isCustomerRequirement', 'isRsl', 'expectedDate', 'specialRemarks',
+          'packageId', 'packageCode', 'packageName', 'otherTests', 'careInstructions',
+          'totalCost', 'testCount', 'completedTestCount', 'approvedTestCount',
+          'receipt', 'reportNo', 'reportRevision', 'overallOutcome',
+          'testStandard', 'resultRemarks', 'weight3HL', 'createdAt', 'updatedAt'
+        ])
+        && data.id == requestId
+        && isValidId(data.id)
+        && data.requestNo is string && data.requestNo.size() >= 1 && data.requestNo.size() <= 60
+        && data.status in ['Draft', 'Submitted', 'Acknowledged', 'In Progress', 'Results Entered', 'Under Review', 'Approved', 'Report Issued', 'Closed', 'Returned for Correction', 'Rejected', 'Cancelled']
+        && data.rowVersion is int && data.rowVersion >= 1
+        && data.requesterUid is string && data.requesterUid.size() >= 1 && data.requesterUid.size() <= 128
+        && data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 120
+        && data.department is string && data.department.size() <= 80
+        && data.buyer is string && data.buyer.size() >= 1 && data.buyer.size() <= 80
+        && data.styleNo is string && data.styleNo.size() >= 1 && data.styleNo.size() <= 80
+        && data.expectedDate is string && data.expectedDate.size() >= 1 && data.expectedDate.size() <= 24
+        && data.noOfSample is number && data.noOfSample >= 0 && data.noOfSample <= 10000
+        && data.fabricPurchaseWeight is number && data.fabricPurchaseWeight >= 0 && data.fabricPurchaseWeight <= 10000
+        && data.totalCost is number && data.totalCost >= 0 && data.totalCost <= 1000000
+        && data.testCount is int && data.testCount >= 0 && data.testCount <= 100
+        && (!('isCustomerRequirement' in data) || data.isCustomerRequirement is bool)
+        && (!('isRsl' in data) || data.isRsl is bool)
+        && (!('careInstructions' in data) || data.careInstructions is map)
+        && (!('receipt' in data) || data.receipt is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRequestTest(data, requestId, requestTestId) {
+      return data.keys().hasAll([
+          'id', 'requestId', 'testId', 'testCode', 'testName', 'methodRef', 'category',
+          'displayOrder', 'unitPrice', 'testQty', 'totalPrice', 'leadTimeDays',
+          'definitionSnapshot', 'status', 'revision', 'rowVersion', 'resultValues',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'requestId', 'testId', 'testCode', 'testName', 'methodRef', 'category',
+          'displayOrder', 'itemLabel', 'description', 'quantity', 'uom', 'duration',
+          'unitPrice', 'testQty', 'totalPrice', 'leadTimeDays', 'remarks', 'scopeLabel',
+          'definitionSnapshot', 'criteriaSnapshot', 'assignedToUid', 'assignedToName',
+          'status', 'revision', 'rowVersion', 'resultValues', 'testRemarks', 'evaluation',
+          'performedByUid', 'performedByName', 'performedAt',
+          'reviewedByUid', 'reviewedByName', 'reviewedAt', 'reviewReason',
+          'revisionHistory', 'createdAt', 'updatedAt'
+        ])
+        && data.id == requestTestId
+        && data.requestId == requestId
+        && isValidId(data.id)
+        && isValidId(data.requestId)
+        && data.testId is string && data.testId.size() <= 128
+        && data.testCode is string && data.testCode.size() <= 40
+        && data.testName is string && data.testName.size() <= 160
+        && data.displayOrder is int && data.displayOrder >= 0 && data.displayOrder <= 200
+        && data.unitPrice is number && data.unitPrice >= 0
+        && data.testQty is int && data.testQty >= 1 && data.testQty <= 100
+        && data.totalPrice is number && data.totalPrice >= 0
+        && data.leadTimeDays is int && data.leadTimeDays >= 0
+        && data.definitionSnapshot is map
+        && (!('criteriaSnapshot' in data) || data.criteriaSnapshot is map)
+        && data.status in ['Pending', 'In Progress', 'Results Entered', 'Approved', 'Returned for Correction', 'Rejected', 'Cancelled']
+        && data.revision is int && data.revision >= 1 && data.revision <= 999
+        && data.rowVersion is int && data.rowVersion >= 1
+        && data.resultValues is map
+        && (!('evaluation' in data) || data.evaluation is map)
+        && (!('revisionHistory' in data) || (data.revisionHistory is list && data.revisionHistory.size() <= 25 && (data.revisionHistory.size() == 0 || data.revisionHistory[0] is map)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReportSnapshot(data, reportId) {
+      return data.keys().hasAll([
+          'id', 'reportNo', 'requestId', 'requestNo', 'revision', 'buyer', 'styleNo',
+          'overallOutcome', 'approverName', 'issuedByUid', 'verificationHash',
+          'snapshotData', 'issuedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'reportNo', 'requestId', 'requestNo', 'revision', 'buyer', 'styleNo',
+          'overallOutcome', 'approverName', 'approverTitle', 'approverEmail',
+          'issuedByUid', 'verificationHash', 'snapshotData', 'issuedAt'
+        ])
+        && data.id == reportId
+        && isValidId(data.id)
+        && data.reportNo is string && data.reportNo.size() >= 1 && data.reportNo.size() <= 60
+        && isValidId(data.requestId)
+        && data.requestNo is string && data.requestNo.size() >= 1 && data.requestNo.size() <= 60
+        && data.revision is int && data.revision >= 1
+        && data.buyer is string && data.buyer.size() >= 1 && data.buyer.size() <= 80
+        && data.styleNo is string && data.styleNo.size() >= 1 && data.styleNo.size() <= 80
+        && data.overallOutcome is string && data.overallOutcome.size() >= 1 && data.overallOutcome.size() <= 40
+        && data.approverName is string && data.approverName.size() >= 1 && data.approverName.size() <= 120
+        && (!('approverTitle' in data) || (data.approverTitle is string && data.approverTitle.size() <= 120))
+        && (!('approverEmail' in data) || (data.approverEmail is string && data.approverEmail.size() <= 160))
+        && data.issuedByUid == request.auth.uid
+        && data.verificationHash is string && data.verificationHash.size() >= 8 && data.verificationHash.size() <= 128
+        && data.snapshotData is map
+        && data.issuedAt is timestamp;
+    }
+
+    function isValidAuditEvent(data, auditId) {
+      return data.keys().hasAll([
+          'id', 'entityType', 'entityId', 'action', 'actorUid',
+          'actorName', 'actorRole', 'summary', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'entityType', 'entityId', 'entityLabel', 'action', 'actorUid',
+          'actorName', 'actorRole', 'reason', 'summary', 'beforeState', 'afterState', 'createdAt'
+        ])
+        && data.id == auditId
+        && isValidId(data.id)
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 40
+        && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128
+        && (!('entityLabel' in data) || (data.entityLabel is string && data.entityLabel.size() <= 160))
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 60
+        && data.actorUid == request.auth.uid
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 40
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 400))
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && (!('beforeState' in data) || (data.beforeState is string && data.beforeState.size() <= 500))
+        && (!('afterState' in data) || (data.afterState is string && data.afterState.size() <= 500))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAppMeta(data, metaId) {
+      return data.keys().hasAll(['id', 'seeded', 'lastRequestSeq', 'lastReportSeq', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'seeded', 'seededBy', 'lastRequestSeq', 'lastReportSeq', 'updatedAt'])
+        && data.id == metaId
+        && isValidId(data.id)
+        && data.seeded is bool
+        && (!('seededBy' in data) || (data.seededBy is string && data.seededBy.size() <= 128))
+        && data.lastRequestSeq is int && data.lastRequestSeq >= 0
+        && data.lastReportSeq is int && data.lastReportSeq >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Users (PII Isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role == 'Requester' && incoming().active == true)
+        );
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().uid == existing().uid
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'site', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Trusted Admin Registry
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isValidAdminRecord(incoming(), userId)
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Metadata-Driven Test Master Definitions
+    match /testDefinitions/{testId} {
+      allow get: if isSignedIn() && isValidId(testId) && (existing().active == true || isLabStaff());
+      allow list: if isSignedIn() && (resource.data.active == true || isLabStaff());
+      allow create: if isVerified() && isValidId(testId) && isValidTestDefinition(incoming(), testId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified() && isValidId(testId) && isValidTestDefinition(incoming(), testId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(testId) && isAdmin();
+    }
+
+    // Package Master (G1 / G2 / G3)
+    match /testPackages/{packageId} {
+      allow get: if isSignedIn() && isValidId(packageId) && (existing().active == true || isLabStaff());
+      allow list: if isSignedIn() && (resource.data.active == true || isLabStaff());
+      allow create: if isVerified() && isValidId(packageId) && isValidTestPackage(incoming(), packageId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified() && isValidId(packageId) && isValidTestPackage(incoming(), packageId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(packageId) && isAdmin();
+    }
+
+    // Test Requests
+    match /testRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().requesterUid == request.auth.uid || isLabStaff());
+      allow list: if isSignedIn() && (resource.data.requesterUid == request.auth.uid || isLabStaff());
+      allow create: if isVerified() && isValidId(requestId) && isValidTestRequest(incoming(), requestId)
+        && incoming().requesterUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().status in ['Draft', 'Submitted'] || isAdmin());
+      allow update: if isVerified() && isValidId(requestId) && isValidTestRequest(incoming(), requestId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().requestNo == existing().requestNo
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            !(existing().status in ['Closed', 'Cancelled']) && (
+              // Action: Requester edits own draft or submits
+              (
+                existing().requesterUid == request.auth.uid &&
+                existing().status == 'Draft' &&
+                incoming().status in ['Draft', 'Submitted', 'Cancelled'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'rowVersion', 'department', 'labName', 'buyer', 'styleNo', 'legalCompany',
+                  'attentionTo', 'colorCode', 'season', 'division', 'sampleType', 'sampleDescription',
+                  'fabricSupplier', 'fabricRef', 'reportDeliveryType', 'shuttleReason', 'noOfSample',
+                  'endUse', 'performanceCode', 'authorizedBy', 'returnType', 'garmentFinishDetails',
+                  'fabricFinishDetails', 'countryOfOrigin', 'countryOfDestination', 'fabricPurchaseWeight',
+                  'fabricPurchaseWeightUom', 'productionStage', 'fibreContent', 'printAccSupplier',
+                  'isCustomerRequirement', 'isRsl', 'expectedDate', 'specialRemarks', 'packageId',
+                  'packageCode', 'packageName', 'otherTests', 'careInstructions', 'totalCost', 'testCount',
+                  'testStandard', 'resultRemarks', 'weight3HL', 'updatedAt'
+                ])
+              ) ||
+              // Action: Lab Receiver acknowledges or rejects submitted sample
+              (
+                hasRole(['Lab Receiver', 'Lab Admin']) &&
+                existing().status == 'Submitted' &&
+                incoming().status in ['Acknowledged', 'Rejected'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rowVersion', 'receipt', 'updatedAt'])
+              ) ||
+              // Action: Lab Technician updates execution progress
+              (
+                hasRole(['Lab Technician', 'Lab Admin']) &&
+                existing().status in ['Acknowledged', 'In Progress', 'Returned for Correction', 'Results Entered'] &&
+                incoming().status in ['In Progress', 'Results Entered'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rowVersion', 'completedTestCount', 'weight3HL', 'testStandard', 'resultRemarks', 'updatedAt'])
+              ) ||
+              // Action: Lab Reviewer reviews, approves, returns, or issues report
+              (
+                hasRole(['Lab Reviewer', 'Lab Admin']) &&
+                existing().status in ['Results Entered', 'Under Review', 'Approved', 'Report Issued'] &&
+                incoming().status in ['Under Review', 'Approved', 'Returned for Correction', 'Rejected', 'Report Issued', 'Closed'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'rowVersion', 'approvedTestCount', 'reportNo', 'reportRevision',
+                  'overallOutcome', 'testStandard', 'resultRemarks', 'weight3HL', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(requestId) && isAdmin();
+
+      // Master-Gated Subcollection: Request Tests & Result Runs
+      match /requestTests/{requestTestId} {
+        allow get: if isSignedIn() && isValidId(requestId) && isValidId(requestTestId)
+          && exists(/databases/$(database)/documents/testRequests/$(requestId))
+          && (
+            get(/databases/$(database)/documents/testRequests/$(requestId)).data.requesterUid == request.auth.uid ||
+            isLabStaff()
+          );
+        allow list: if isSignedIn() && isValidId(requestId)
+          && exists(/databases/$(database)/documents/testRequests/$(requestId))
+          && (
+            get(/databases/$(database)/documents/testRequests/$(requestId)).data.requesterUid == request.auth.uid ||
+            isLabStaff()
+          );
+        allow create: if isVerified() && isValidId(requestId) && isValidId(requestTestId)
+          && isValidRequestTest(incoming(), requestId, requestTestId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/testRequests/$(requestId))
+          && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/testRequests/$(requestId)).data.requesterUid == request.auth.uid
+          );
+        allow update: if isVerified() && isValidId(requestId) && isValidId(requestTestId)
+          && isValidRequestTest(incoming(), requestId, requestTestId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().requestId == existing().requestId
+          && incoming().testId == existing().testId
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/testRequests/$(requestId))
+          && (
+            isAdmin() ||
+            (
+              !(existing().status in ['Approved', 'Cancelled']) && (
+                // Action: Lab Technician saves draft or submits entered results (cannot approve)
+                (
+                  hasRole(['Lab Technician', 'Lab Admin']) &&
+                  incoming().status in ['In Progress', 'Results Entered'] &&
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'status', 'rowVersion', 'resultValues', 'testRemarks', 'evaluation',
+                    'assignedToUid', 'assignedToName', 'performedByUid', 'performedByName',
+                    'performedAt', 'updatedAt'
+                  ])
+                ) ||
+                // Action: Lab Reviewer approves, returns for correction, or rejects (segregation of duties enforced)
+                (
+                  hasRole(['Lab Reviewer', 'Lab Admin']) &&
+                  (!('performedByUid' in existing()) || existing().performedByUid != request.auth.uid) &&
+                  incoming().status in ['Approved', 'Returned for Correction', 'Rejected'] &&
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'status', 'rowVersion', 'revision', 'reviewedByUid', 'reviewedByName',
+                    'reviewedAt', 'reviewReason', 'revisionHistory', 'updatedAt'
+                  ])
+                )
+              )
+            )
+          );
+        allow delete: if isValidId(requestId) && isValidId(requestTestId) && (
+          isAdmin() ||
+          (
+            isVerified() &&
+            exists(/databases/$(database)/documents/testRequests/$(requestId)) &&
+            get(/databases/$(database)/documents/testRequests/$(requestId)).data.requesterUid == request.auth.uid &&
+            get(/databases/$(database)/documents/testRequests/$(requestId)).data.status == 'Draft'
+          )
+        );
+      }
+    }
+
+    // Immutable Issued Report Snapshots
+    match /reportSnapshots/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (
+        isLabStaff() ||
+        (exists(/databases/$(database)/documents/testRequests/$(existing().requestId)) &&
+         get(/databases/$(database)/documents/testRequests/$(existing().requestId)).data.requesterUid == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (isLabStaff() || resource.data.issuedByUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(reportId) && isValidReportSnapshot(incoming(), reportId)
+        && incoming().issuedAt == request.time
+        && exists(/databases/$(database)/documents/testRequests/$(incoming().requestId))
+        && hasRole(['Lab Reviewer', 'Lab Admin']);
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Append-Only Audit Events
+    match /auditEvents/{auditId} {
+      allow get: if isSignedIn() && isValidId(auditId) && hasRole(['Lab Reviewer', 'Lab Admin']);
+      allow list: if isSignedIn() && hasRole(['Lab Reviewer', 'Lab Admin']);
+      allow create: if isVerified() && isValidId(auditId) && isValidAuditEvent(incoming(), auditId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // App Metadata / Seeding Sentinel
+    match /appMeta/{metaId} {
+      allow get: if isSignedIn() && isValidId(metaId);
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(metaId) && isValidAppMeta(incoming(), metaId)
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified() && isValidId(metaId) && isValidAppMeta(incoming(), metaId)
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if false;
+    }
+  }
+}

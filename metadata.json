@@ -1,0 +1,6 @@
+{
+  "name": "HBD Unified Lab Test Suite",
+  "description": "Metadata-driven garment industry laboratory management system for package-wise test requisitions, sample acknowledgement, dynamic multi-measurement result entry, approval workflows, and printable ISO/ASTM/AATCC test reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
